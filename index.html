@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0c1020">
 <title>刚好一格</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c1020'/%3E%3Ccircle cx='32' cy='32' r='19' fill='none' stroke='%231f2b48' stroke-width='9'/%3E%3Cpath d='M32 13a19 19 0 0 1 16.5 9.5' fill='none' stroke='%23ffb347' stroke-width='9' stroke-linecap='round'/%3E%3Cpath d='M32 32L32 14' stroke='%235ed0ff' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#05070d;overflow:hidden;overscroll-behavior:none}
@@ -487,6 +488,8 @@ function endRound(reason){
 }
 
 /* ---------- settle ---------- */
+function lapText(lap){ return lap < 0.0005 ? '< 0.001' : lap.toFixed(3); }
+
 function settle(reason){
   var today = dayKey();
   var yesterdayKey = dayKey(new Date(Date.now() - 86400000));
@@ -534,7 +537,7 @@ function settle(reason){
   } else if (reason === 'time'){
     line = '30 秒到，最后停在 ' + hits + ' 格';
   } else {
-    line = '停到第 ' + (hits + 1) + ' 格时，指尖差了 ' + round.lapOut.toFixed(3) + ' 圈';
+    line = '停到第 ' + (hits + 1) + ' 格时，指尖差了 ' + lapText(round.lapOut) + ' 圈';
   }
 
   var record = '';
@@ -557,7 +560,8 @@ function settle(reason){
 
 function showResult(sm){
   resMode.textContent = '今日同款 · ' + sm.dayLabel;
-  resReason.textContent = sm.reason === 'miss' ? ('失手 · 差 ' + sm.lap.toFixed(3) + ' 圈') : '30 秒到 · 自动结算';
+  var lapTxt = lapText(sm.lap);
+  resReason.textContent = sm.reason === 'miss' ? ('失手 · 差 ' + lapTxt + ' 圈') : '30 秒到 · 自动结算';
   resNum.textContent = String(sm.hits);
   resTitle.textContent = sm.tierName;
   resLine.textContent = sm.line;
