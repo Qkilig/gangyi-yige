@@ -72,7 +72,7 @@ body{display:flex;justify-content:center;font-family:-apple-system,BlinkMacSyste
 
 #posterModal{position:absolute;inset:0;z-index:30;background:var(--dim);display:flex;align-items:center;justify-content:center;padding:18px}
 .poster-wrap{display:flex;flex-direction:column;gap:10px;align-items:center;max-height:100%;width:100%}
-#posterImg{max-height:66vh;max-height:66dvh;max-width:100%;border-radius:16px;display:block}
+#posterImg{max-height:66vh;max-height:66dvh;max-width:100%;border-radius:16px;display:block;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;pointer-events:auto}
 .poster-actions{display:flex;gap:10px;justify-content:center;width:100%}
 .poster-actions .btn-mini{background:var(--panel);flex:0 0 auto;width:132px}
 .poster-tip{font-size:12px;color:var(--text);opacity:.75;text-align:center}
@@ -152,23 +152,25 @@ var SKINS = [
 ];
 
 var BADGES = [
-  {id:'first',    name:'第一格',       desc:'单局停进 1 格',              cond:function(r){ return r.hits >= 1; }},
-  {id:'novice',   name:'手热新人',     desc:'单局停进 5 格',              cond:function(r){ return r.hits >= 5; }},
-  {id:'steady',   name:'稳手',         desc:'单局停进 10 格',             cond:function(r){ return r.hits >= 10; }},
-  {id:'ruler',    name:'人形卡尺',     desc:'单局停进 15 格',             cond:function(r){ return r.hits >= 15; }},
-  {id:'surgeon',  name:'外科医生',     desc:'单局停进 20 格',             cond:function(r){ return r.hits >= 20; }},
-  {id:'atomic',   name:'人形原子钟',   desc:'单局停进 26 格',             cond:function(r){ return r.hits >= 26; }},
-  {id:'perfect5', name:'完美主义者',   desc:'单局完美 ×5',                cond:function(r){ return r.perfect >= 5; }},
-  {id:'zero',     name:'零误差体质',   desc:'单局 8 格且平均误差 < 0.02 圈', cond:function(r){ return r.hits >= 8 && r.avg !== null && r.avg < 0.02; }},
-  {id:'streak3',  name:'三日不断',     desc:'连签 3 天',                  cond:function(r, s){ return s.streak >= 3; }},
-  {id:'streak7',  name:'一周手没生',   desc:'连签 7 天',                  cond:function(r, s){ return s.streak >= 7; }},
-  {id:'total50',  name:'五十格',       desc:'累计停进 50 格',             cond:function(r, s){ return s.totalHits >= 50; }},
-  {id:'total200', name:'两百格',       desc:'累计停进 200 格',            cond:function(r, s){ return s.totalHits >= 200; }}
+  {id:'first',      name:'第一格',       desc:'单局停进 1 格',                  cond:function(r){ return r.hits >= 1; }},
+  {id:'novice',     name:'手热新人',     desc:'单局停进 3 格',                  cond:function(r){ return r.hits >= 3; }},
+  {id:'steady',     name:'稳手',         desc:'单局停进 6 格',                  cond:function(r){ return r.hits >= 6; }},
+  {id:'apprentice', name:'卡尺学徒',     desc:'单局停进 10 格',                 cond:function(r){ return r.hits >= 10; }},
+  {id:'ruler',      name:'人形卡尺',     desc:'单局停进 14 格',                 cond:function(r){ return r.hits >= 14; }},
+  {id:'surgeon',    name:'外科医生',     desc:'单局停进 18 格',                 cond:function(r){ return r.hits >= 18; }},
+  {id:'atomic',     name:'人形原子钟',   desc:'单局停进 23 格',                 cond:function(r){ return r.hits >= 23; }},
+  {id:'magician',   name:'时间魔术师',   desc:'单局停进 28 格',                 cond:function(r){ return r.hits >= 28; }},
+  {id:'perfect5',   name:'完美主义者',   desc:'单局完美 ×5',                    cond:function(r){ return r.perfect >= 5; }},
+  {id:'zero',       name:'零误差体质',   desc:'单局 8 格且平均误差 < 7.2°',     cond:function(r){ return r.hits >= 8 && r.avg !== null && r.avg < 0.02; }},
+  {id:'streak3',    name:'三日不断',     desc:'连签 3 天',                      cond:function(r, s){ return s.streak >= 3; }},
+  {id:'streak7',    name:'一周手没生',   desc:'连签 7 天',                      cond:function(r, s){ return s.streak >= 7; }},
+  {id:'total50',    name:'五十格',       desc:'累计停进 50 格',                 cond:function(r, s){ return s.totalHits >= 50; }},
+  {id:'total200',   name:'两百格',       desc:'累计停进 200 格',                cond:function(r, s){ return s.totalHits >= 200; }}
 ];
 
 var TIERS = [
-  [0,'手抖星人'],[3,'手热新人'],[6,'稳手'],[10,'卡尺学徒'],[15,'人形卡尺'],
-  [20,'外科医生'],[26,'人形原子钟'],[33,'时间魔术师']
+  [0,'手抖星人'],[3,'手热新人'],[6,'稳手'],[10,'卡尺学徒'],[14,'人形卡尺'],
+  [18,'外科医生'],[23,'人形原子钟'],[28,'时间魔术师']
 ];
 
 function tierOf(hits){
@@ -228,8 +230,8 @@ function streakAlive(){
 }
 
 /* ---------- course ---------- */
-function halfFor(n){ return deg(Math.max(7, 48 * Math.pow(0.925, n - 1))); }
-function periodFor(n){ return Math.max(0.62, 2.3 * Math.pow(0.955, n - 1)); }
+function halfFor(n){ return Math.max(deg(10.5), deg(48) * Math.pow(0.935, n - 1)); }
+function periodFor(n){ return Math.max(1.05, 2.3 * Math.pow(0.97, n - 1)); }
 function buildCourse(seed){
   var rng = mulberry32(seed), arr = [];
   for (var n = 1; n <= 90; n++){
@@ -312,9 +314,10 @@ function ensureAudio(){
   } catch(e){ ac = null; }
 }
 function blip(freq, dur, type, vol, delay, endFreq){
-  if (!ac || ac.state !== 'running') return;
+  if (!ac) return;
+  if (ac.state === 'suspended'){ try { ac.resume(); } catch(e){} }
   try {
-    var t = ac.currentTime + (delay || 0);
+    var t = ac.currentTime + 0.005 + (delay || 0);
     var o = ac.createOscillator(), g = ac.createGain();
     o.type = type || 'sine';
     o.frequency.setValueAtTime(freq, t);
@@ -432,9 +435,17 @@ function spawnParticles(perfect){
 
 function onTap(e){
   if (e && e.cancelable && e.preventDefault) e.preventDefault();
+  if (e && e.isPrimary === false) return;
+  if (e && typeof e.button === 'number' && e.button !== 0) return;
   if (!round || !round.playing || round.ended || phase !== 'playing') return;
   ensureAudio();
-  if (!round.started) round.started = true;
+  if (!round.started){
+    round.started = true;
+    // 起步保护：首次点击必中（不算完美），帮玩家找到节奏
+    var z0 = curZone();
+    z0.center = wrap(round.angle + z0.half * 0.5);
+    round.zoneShow = 1;
+  }
   var z = curZone();
   var d = round.angle - z.center;
   d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -537,7 +548,7 @@ function settle(reason){
   } else if (reason === 'time'){
     line = '30 秒到，最后停在 ' + hits + ' 格';
   } else {
-    line = '停到第 ' + (hits + 1) + ' 格时，指尖差了 ' + lapText(round.lapOut) + ' 圈';
+    line = '停到第 ' + (hits + 1) + ' 格时，指尖差了 ' + lapText(round.lapOut) + ' 圈（约 ' + (round.lapOut * 360).toFixed(1) + '°）';
   }
 
   var record = '';
@@ -567,7 +578,7 @@ function showResult(sm){
   resLine.textContent = sm.line;
   resStats.innerHTML =
     '<div class="stat"><div class="v">×' + sm.perfect + '</div><div class="k">完美</div></div>' +
-    '<div class="stat"><div class="v">' + (sm.avg === null ? '—' : sm.avg.toFixed(3)) + '</div><div class="k">平均误差（圈）</div></div>' +
+    '<div class="stat"><div class="v">' + (sm.avg === null ? '—' : (sm.avg * 360).toFixed(1) + '°') + '</div><div class="k">平均误差</div></div>' +
     '<div class="stat"><div class="v">' + sm.streak + '</div><div class="k">连签天数</div></div>';
   resRecord.textContent = sm.record;
   if (sm.unlockNames.length){
@@ -843,7 +854,7 @@ function makePoster(sm){
   g.fillText(sm.tierName, 540, pyl + ph / 2 + 2);
 
   g.fillStyle = s.sub; g.font = '500 33px ' + FONT;
-  g.fillText('完美 ×' + sm.perfect + ' · 平均误差 ' + (sm.avg === null ? '—' : sm.avg.toFixed(3)) + ' 圈 · 连签 ' + sm.streak + ' 天', 540, 1122);
+  g.fillText('完美 ×' + sm.perfect + ' · 平均误差 ' + (sm.avg === null ? '—' : (sm.avg * 360).toFixed(1) + '°') + ' · 连签 ' + sm.streak + ' 天', 540, 1122);
 
   g.fillStyle = s.text; g.font = '500 36px ' + FONT;
   g.fillText(sm.record, 540, 1184);
@@ -854,7 +865,7 @@ function makePoster(sm){
   g.fillStyle = s.text; g.font = '500 34px ' + FONT;
   g.fillText(sm.dayLabel + ' 今日同款 · 明早 0 点换题', 540, 1300);
   g.fillStyle = s.sub; g.font = '400 30px ' + FONT;
-  g.fillText('来评论区晒出你的格数', 540, 1356);
+  g.fillText('来评论区晒出你的格数 · 抖音搜「刚好一格」', 540, 1356);
 
   return c;
 }
@@ -871,7 +882,10 @@ function openPoster(sm){
 
 /* ---------- events ---------- */
 cv.addEventListener('pointerdown', onTap, { passive: false });
-app.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+app.addEventListener('contextmenu', function(e){
+  if (posterModal && posterModal.contains(e.target)) return;
+  e.preventDefault();
+});
 cv.addEventListener('touchstart', function(e){ if (e.cancelable) e.preventDefault(); }, { passive: false });
 
 btnAgain.addEventListener('click', function(){
@@ -902,6 +916,10 @@ window.addEventListener('orientationchange', onResize);
 
 /* ---------- init ---------- */
 loadStats();
+for (var initSkin = 0; initSkin < SKINS.length; initSkin++){
+  if (SKINS[initSkin].id === stats.skin && stats.totalHits >= SKINS[initSkin].unlock){ skin = SKINS[initSkin]; break; }
+}
+stats.skin = skin.id;
 applySkin();
 resize();
 newRound();
