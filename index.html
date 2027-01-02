@@ -11,8 +11,8 @@
 html,body{margin:0;height:100%;background:#05070d;overflow:hidden;overscroll-behavior:none}
 body{display:flex;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #app{position:relative;width:100%;max-width:480px;height:100vh;height:100dvh;background:var(--bg);color:var(--text);overflow:hidden;touch-action:none}
-#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
-#bar{position:absolute;top:0;left:0;height:3px;width:100%;background:var(--zone);z-index:3;transition:background .2s}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;-webkit-user-drag:none}
+#bar{position:absolute;top:0;left:0;height:3px;width:100%;background:var(--zone);z-index:3;transition:background .2s;pointer-events:none}
 #bar.urgent{background:var(--fail);animation:blink .5s infinite alternate}
 @keyframes blink{from{opacity:1}to{opacity:.45}}
 #hud{position:absolute;top:3px;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 12px) 14px 0;z-index:3;pointer-events:none}
@@ -44,13 +44,13 @@ body{display:flex;justify-content:center;font-family:-apple-system,BlinkMacSyste
 .stat .k{font-size:11px;color:var(--sub);margin-top:3px;white-space:nowrap}
 .record{text-align:center;font-size:13px;color:var(--sub);margin-top:12px;line-height:1.5}
 .toast{text-align:center;font-size:13px;font-weight:500;color:var(--text);margin-top:6px;min-height:0}
-.btn-main{width:100%;margin-top:16px;border:0;border-radius:99px;background:var(--zone);color:#161006;font-size:19px;font-weight:600;padding:17px 0;cursor:pointer;font-family:inherit;letter-spacing:1px}
+.btn-main{width:100%;margin-top:16px;border:0;border-radius:99px;background:var(--zone);color:#161006;font-size:19px;font-weight:600;padding:17px 0;cursor:pointer;font-family:inherit;letter-spacing:1px;touch-action:manipulation}
 .btn-main:active{transform:scale(.985)}
 .mini-row{display:flex;gap:10px;margin-top:10px}
-.btn-mini{flex:1;border:1px solid var(--line);background:transparent;color:var(--text);border-radius:99px;padding:12px 0;font-size:14px;font-family:inherit;cursor:pointer;text-align:center;text-decoration:none}
+.btn-mini{flex:1;border:1px solid var(--line);background:transparent;color:var(--text);border-radius:99px;padding:12px 0;font-size:14px;font-family:inherit;cursor:pointer;text-align:center;text-decoration:none;touch-action:manipulation}
 
 #album{position:absolute;inset:0;z-index:20;background:var(--dim);display:flex;align-items:flex-end}
-.sheet{width:100%;max-height:88%;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--panel);color:var(--text);border-radius:24px 24px 0 0;padding:20px 18px calc(env(safe-area-inset-bottom) + 20px);animation:rise .28s cubic-bezier(.2,.9,.3,1.05)}
+.sheet{width:100%;max-height:88%;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:var(--panel);color:var(--text);border-radius:24px 24px 0 0;padding:20px 18px calc(env(safe-area-inset-bottom) + 20px);animation:rise .28s cubic-bezier(.2,.9,.3,1.05)}
 .sheet-head{display:flex;justify-content:space-between;align-items:center}
 .sheet-head .h{font-size:17px;font-weight:600}
 .x{border:1px solid var(--line);background:transparent;color:var(--sub);border-radius:99px;padding:7px 15px;font-size:13px;font-family:inherit;cursor:pointer}
@@ -433,11 +433,24 @@ function spawnParticles(perfect){
   }
 }
 
+var lastTapAt = -1;
+function isDuplicateTap(){
+  // 同一拍落下的多根手指/手掌（45ms 内）合并成一次点击；
+  // 手指先后独立的点击一律放行，人连点最快也只有 ~100ms 间隔，不会被吞。
+  var now = (window.performance && window.performance.now) ? window.performance.now() : Date.now();
+  if (lastTapAt >= 0 && now - lastTapAt < 45) return true;
+  lastTapAt = now;
+  return false;
+}
+
 function onTap(e){
   if (e && e.cancelable && e.preventDefault) e.preventDefault();
-  if (e && e.isPrimary === false) return;
-  if (e && typeof e.button === 'number' && e.button !== 0) return;
+  // 鼠标只认左键；触屏与手写笔的 pointerdown 的 button 都是 0
+  if (e && typeof e.button === 'number' && e.button > 0) return;
   if (!round || !round.playing || round.ended || phase !== 'playing') return;
+  // 不再按 isPrimary 过滤：手掌搭在屏幕上、或双拇指交叠连点时，后落下的手指不再是「主指针」，
+  // 旧逻辑会把它们全部丢掉，表现为「点了没反应/断触」。现在任意接触点的独立点击都生效。
+  if (isDuplicateTap()) return;
   ensureAudio();
   if (!round.started){
     round.started = true;
@@ -881,12 +894,19 @@ function openPoster(sm){
 }
 
 /* ---------- events ---------- */
-cv.addEventListener('pointerdown', onTap, { passive: false });
+function blockTouch(e){ if (e.cancelable) e.preventDefault(); }
+if (window.PointerEvent){
+  cv.addEventListener('pointerdown', onTap, { passive: false });
+  cv.addEventListener('touchstart', blockTouch, { passive: false });
+} else {
+  // 不支持 Pointer Events 的旧浏览器（iOS 12 及更早、部分内置浏览器）回退到 touchstart / mousedown
+  cv.addEventListener('touchstart', function(e){ blockTouch(e); onTap(e); }, { passive: false });
+  cv.addEventListener('mousedown', onTap);
+}
 app.addEventListener('contextmenu', function(e){
   if (posterModal && posterModal.contains(e.target)) return;
   e.preventDefault();
 });
-cv.addEventListener('touchstart', function(e){ if (e.cancelable) e.preventDefault(); }, { passive: false });
 
 btnAgain.addEventListener('click', function(){
   ensureAudio();
@@ -913,6 +933,10 @@ function onResize(){
 }
 window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', onResize);
+document.addEventListener('visibilitychange', function(){
+  // 切回前台后重新校准帧时间，避免首帧用旧的 lastTs 让指针突然跳一大步
+  if (!document.hidden) lastTs = 0;
+});
 
 /* ---------- init ---------- */
 loadStats();
