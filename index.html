@@ -25,6 +25,9 @@ body{display:flex;justify-content:center;font-family:-apple-system,BlinkMacSyste
 @keyframes pop{0%{transform:scale(1.24)}100%{transform:scale(1)}}
 #hint{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 42px);text-align:center;font-size:14px;letter-spacing:1px;color:var(--sub);z-index:2;pointer-events:none;transition:opacity .35s;animation:breathe 1.8s ease-in-out infinite}
 @keyframes breathe{0%,100%{opacity:.55}50%{opacity:1}}
+#ripples{position:absolute;inset:0;z-index:4;overflow:hidden;pointer-events:none}
+.rip{position:absolute;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;border:2px solid var(--pointer);opacity:.6;animation:rip .3s ease-out forwards}
+@keyframes rip{from{transform:scale(.3);opacity:.7}to{transform:scale(1.2);opacity:0}}
 .hidden{display:none !important}
 
 #result{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;justify-content:flex-end;background:var(--dim)}
@@ -91,6 +94,7 @@ body{display:flex;justify-content:center;font-family:-apple-system,BlinkMacSyste
   </div>
   <div id="center"><div id="num">0</div><div id="numsub">格</div></div>
   <div id="hint">点一下 · 停在亮区</div>
+  <div id="ripples"></div>
 
   <div id="result" class="hidden">
     <div class="card">
@@ -433,24 +437,43 @@ function spawnParticles(perfect){
   }
 }
 
-var lastTapAt = -1;
-function isDuplicateTap(){
-  // 同一拍落下的多根手指/手掌（45ms 内）合并成一次点击；
-  // 手指先后独立的点击一律放行，人连点最快也只有 ~100ms 间隔，不会被吞。
-  var now = (window.performance && window.performance.now) ? window.performance.now() : Date.now();
-  if (lastTapAt >= 0 && now - lastTapAt < 45) return true;
-  lastTapAt = now;
+function nowMs(){
+  return (window.performance && window.performance.now) ? window.performance.now() : Date.now();
+}
+
+/* ---------- 输入：任意触点、任意来源，一次独立按压 = 一次点击 ---------- */
+var lastPressAt = -1, lastPressSrc = '';
+var ripplesEl = $('ripples');
+
+function rippleAt(x, y){
+  if (x === null || y === null || !ripplesEl) return;
+  try {
+    var rect = app.getBoundingClientRect();
+    var r = document.createElement('span');
+    r.className = 'rip';
+    r.style.left = (x - rect.left).toFixed(1) + 'px';
+    r.style.top = (y - rect.top).toFixed(1) + 'px';
+    ripplesEl.appendChild(r);
+    window.setTimeout(function(){ if (r.parentNode) r.parentNode.removeChild(r); }, 340);
+  } catch(e){}
+}
+
+// 同一个物理按压在不同事件源下（pointerdown + touchstart / 兼容 mousedown）只算一次：
+// 不同来源且相隔 < 80ms 视为同一按压被重复派发；同一来源的连续点击再快也一律放行。
+function isSamePress(src){
+  var now = nowMs();
+  if (src !== lastPressSrc && lastPressAt >= 0 && now - lastPressAt < 80){
+    lastPressSrc = src; lastPressAt = now;
+    return true;
+  }
+  lastPressSrc = src; lastPressAt = now;
   return false;
 }
 
-function onTap(e){
-  if (e && e.cancelable && e.preventDefault) e.preventDefault();
-  // 鼠标只认左键；触屏与手写笔的 pointerdown 的 button 都是 0
-  if (e && typeof e.button === 'number' && e.button > 0) return;
+function press(src, x, y){
+  if (isSamePress(src)) return;
   if (!round || !round.playing || round.ended || phase !== 'playing') return;
-  // 不再按 isPrimary 过滤：手掌搭在屏幕上、或双拇指交叠连点时，后落下的手指不再是「主指针」，
-  // 旧逻辑会把它们全部丢掉，表现为「点了没反应/断触」。现在任意接触点的独立点击都生效。
-  if (isDuplicateTap()) return;
+  rippleAt(x, y);
   ensureAudio();
   if (!round.started){
     round.started = true;
@@ -894,14 +917,50 @@ function openPoster(sm){
 }
 
 /* ---------- events ---------- */
-function blockTouch(e){ if (e.cancelable) e.preventDefault(); }
+// 结果卡 / 徽章册 / 海报弹层与其内部的按钮、链接走原生 click，不参与点击判定
+function isUiTarget(t){
+  while (t && t !== app && t !== document){
+    if (t.id === 'result' || t.id === 'album' || t.id === 'posterModal') return true;
+    var tag = t.tagName;
+    if (tag === 'BUTTON' || tag === 'A') return true;
+    t = t.parentNode;
+  }
+  return false;
+}
+
+// 触屏主通道：每个新落下的触点都会触发一次 touchstart，changedTouches 里的每个触点都是独立点击。
+// 不按 isPrimary 过滤、不按时间窗丢弃任何一次独立点击；监听挂在 #app 上，整屏任意位置都算。
+var touchSeen = false;
+app.addEventListener('touchstart', function(e){
+  if (isUiTarget(e.target)) return;
+  if (e.cancelable) e.preventDefault();
+  touchSeen = true;
+  var t0 = e.changedTouches && e.changedTouches[0];
+  press('touch', t0 ? t0.clientX : null, t0 ? t0.clientY : null);
+}, { passive: false });
+
+// 鼠标 / 触控笔；以及完全收不到 touchstart 的环境用 pointerdown(touch) 兜底
 if (window.PointerEvent){
-  cv.addEventListener('pointerdown', onTap, { passive: false });
-  cv.addEventListener('touchstart', blockTouch, { passive: false });
+  app.addEventListener('pointerdown', function(e){
+    if (isUiTarget(e.target)) return;
+    if (e.pointerType === 'touch'){
+      if (touchSeen) return;
+      if (e.cancelable) e.preventDefault();
+      press('pointer-touch', e.clientX, e.clientY);
+      return;
+    }
+    // 鼠标只认左键；触控笔 button 为 0
+    if (typeof e.button === 'number' && e.button > 0) return;
+    if (e.cancelable) e.preventDefault();
+    press(e.pointerType === 'pen' ? 'pen' : 'mouse', e.clientX, e.clientY);
+  }, { passive: false });
 } else {
-  // 不支持 Pointer Events 的旧浏览器（iOS 12 及更早、部分内置浏览器）回退到 touchstart / mousedown
-  cv.addEventListener('touchstart', function(e){ blockTouch(e); onTap(e); }, { passive: false });
-  cv.addEventListener('mousedown', onTap);
+  // 不支持 Pointer Events 的旧浏览器（iOS 12 及更早、部分内置浏览器）
+  app.addEventListener('mousedown', function(e){
+    if (isUiTarget(e.target)) return;
+    if (typeof e.button === 'number' && e.button > 0) return;
+    press('mouse', e.clientX, e.clientY);
+  });
 }
 app.addEventListener('contextmenu', function(e){
   if (posterModal && posterModal.contains(e.target)) return;
